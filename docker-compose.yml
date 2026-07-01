@@ -1,0 +1,52 @@
+version: "3.9"
+
+networks:
+  neuron-net:
+    external: true
+
+services:
+  trust-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: neuron-trust
+    restart: unless-stopped
+    environment:
+      PORT: 7000
+      NODE_ENV: development
+      DATABASE_URL: postgresql://neuron:neuron_dev_secret@postgres:5432/neuron_platform
+      SMARTLAB_SERVICE_URL: http://smartlab-service:5000
+      NEURO_MARKET_SERVICE_URL: http://marketplace-service:3003
+      NEURO_ID_SERVICE_URL: http://neuro-id-service:6000
+      MINIO_ENDPOINT: minio
+      MINIO_PORT: 9000
+      MINIO_ACCESS_KEY: neuron_minio
+      MINIO_SECRET_KEY: neuron_minio_secret
+      MINIO_BUCKET: lynxnode-trust
+      JWT_SECRET: ${TRUST_JWT_SECRET:-lynxnode_trust_dev_jwt_secret_min_32_chars_x}
+      LYNXNODE_TRUST_DID: did:neuron:cl:lynxnode-trust
+    ports:
+      - "7000:7000"
+    networks:
+      - neuron-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:7000/health || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+
+  trust-portal:
+    build:
+      context: ./apps/trust-portal
+      dockerfile: Dockerfile.web
+    container_name: neuron-trust-portal
+    restart: unless-stopped
+    depends_on:
+      trust-service:
+        condition: service_healthy
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:7000
+    ports:
+      - "7010:7010"
+    networks:
+      - neuron-net
